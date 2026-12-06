@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>一鍵發布靜態網站</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: radial-gradient(circle at 12% 5%, #e8eaff 0, transparent 30%), #f7f8fc; }
+    .drop-active { border-color: #6366f1 !important; background: #eef2ff !important; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-900 antialiased">
+  <main class="mx-auto flex min-h-screen max-w-3xl items-center px-5 py-12">
+    <section class="w-full">
+      <div class="mb-8 text-center">
+        <div class="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg>
+        </div>
+        <p class="mb-2 text-sm font-semibold uppercase tracking-[.18em] text-indigo-600">Simple static hosting</p>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">讓你的網站立即上線</h1>
+        <p class="mx-auto mt-3 max-w-lg text-slate-500">上傳單一 HTML 或打包好的網站 ZIP，幾秒內取得可分享的公開網址。</p>
+      </div>
+
+      <div class="rounded-3xl border border-white bg-white/90 p-5 shadow-xl shadow-slate-200/70 sm:p-8">
+        <input id="fileInput" type="file" accept=".html,.zip,text/html,application/zip,application/x-zip-compressed" class="sr-only">
+        <div id="dropZone" role="button" tabindex="0" aria-label="選擇或拖曳 HTML 或 ZIP 檔案上傳" class="cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center transition hover:border-indigo-400 hover:bg-indigo-50/50 sm:py-14">
+          <div class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
+            <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg>
+          </div>
+          <p class="font-semibold">拖曳檔案到這裡，或 <span class="text-indigo-600 underline underline-offset-4">點擊選擇</span></p>
+          <p class="mt-2 text-sm text-slate-500">支援 .html、.zip，單檔上限 10 MB</p>
+          <p id="selectedName" class="mt-4 hidden break-all text-sm font-medium text-slate-700"></p>
+        </div>
+
+        <button id="uploadButton" type="button" disabled class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 font-semibold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">
+          <svg id="spinner" class="hidden h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path></svg>
+          <span id="buttonText">選擇檔案以開始發布</span>
+        </button>
+
+        <div id="message" class="mt-5 hidden rounded-xl p-4 text-sm" role="status" aria-live="polite"></div>
+        <div id="successPanel" class="mt-5 hidden rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <div class="mb-3 flex items-center gap-2 font-semibold text-emerald-800">
+            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white">✓</span>
+            網站已發布
+          </div>
+          <a id="publicUrl" href="#" target="_blank" rel="noopener noreferrer" class="block break-all text-sm font-medium text-indigo-700 underline underline-offset-4"></a>
+          <button id="copyButton" type="button" class="mt-4 rounded-lg border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100">一鍵複製網址</button>
+        </div>
+      </div>
+      <p class="mt-5 text-center text-xs text-slate-400">靜態檔案發布 · 不需要資料庫 · 本機儲存</p>
+    </section>
+  </main>
+
+  <script>
+    const fileInput = document.querySelector('#fileInput');
+    const dropZone = document.querySelector('#dropZone');
+    const uploadButton = document.querySelector('#uploadButton');
+    const selectedName = document.querySelector('#selectedName');
+    const buttonText = document.querySelector('#buttonText');
+    const spinner = document.querySelector('#spinner');
+    const message = document.querySelector('#message');
+    const successPanel = document.querySelector('#successPanel');
+    const publicUrl = document.querySelector('#publicUrl');
+    const copyButton = document.querySelector('#copyButton');
+    let selectedFile = null;
+
+    function showMessage(text, isError = true) {
+      message.textContent = text;
+      message.className = `mt-5 rounded-xl p-4 text-sm ${isError ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`;
+    }
+
+    function chooseFile(file) {
+      if (!file) return;
+      const name = file.name.toLowerCase();
+      if (!name.endsWith('.html') && !name.endsWith('.zip')) {
+        selectedFile = null;
+        uploadButton.disabled = true;
+        selectedName.classList.add('hidden');
+        showMessage('檔案格式不支援，請選擇 .html 或 .zip。');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        selectedFile = null;
+        uploadButton.disabled = true;
+        selectedName.classList.add('hidden');
+        showMessage('檔案大小不可超過 10 MB。');
+        return;
+      }
+      selectedFile = file;
+      selectedName.textContent = `已選擇：${file.name}`;
+      selectedName.classList.remove('hidden');
+      uploadButton.disabled = false;
+      buttonText.textContent = '立即發布網站';
+      message.classList.add('hidden');
+      successPanel.classList.add('hidden');
+    }
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener('change', () => chooseFile(fileInput.files[0]));
+    for (const eventName of ['dragenter', 'dragover']) {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropZone.classList.add('drop-active');
+      });
+    }
+    for (const eventName of ['dragleave', 'drop']) {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropZone.classList.remove('drop-active');
+      });
+    }
+    dropZone.addEventListener('drop', (event) => chooseFile(event.dataTransfer.files[0]));
+
+    uploadButton.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      uploadButton.disabled = true;
+      spinner.classList.remove('hidden');
+      buttonText.textContent = '正在上傳與發布…';
+      message.classList.add('hidden');
+      successPanel.classList.add('hidden');
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      try {
+        const response = await fetch('/api/upload', { method: 'POST', body: formData });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '發布失敗，請稍後再試。');
+        publicUrl.href = result.url;
+        publicUrl.textContent = result.url;
+        successPanel.classList.remove('hidden');
+        buttonText.textContent = '發布完成';
+      } catch (error) {
+        showMessage(error.message || '網路發生問題，請稍後再試。');
+        uploadButton.disabled = false;
+        buttonText.textContent = '重新嘗試發布';
+      } finally {
+        spinner.classList.add('hidden');
+      }
+    });
+
+    copyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(publicUrl.href);
+        copyButton.textContent = '已複製！';
+      } catch {
+        showMessage('無法存取剪貼簿，請手動選取上方網址。', true);
+      }
+    });
+  </script>
+</body>
+</html>
